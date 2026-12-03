@@ -334,7 +334,7 @@ const FAM_STYLE = {
 function famStyle(fam){return Object.hasOwn(FAM_STYLE,fam)?FAM_STYLE[fam]:{bg:"#f0eaf5",color:"#665577"};}
 
 // ── 나이 ──
-function getAge(y){return 2026-y+1;}
+function getAge(y){return new Date().getFullYear()-y+1;}
 function ageGroup(y){
   const yy=String(y).slice(2);
   return yy+"또래";
