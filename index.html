@@ -44,6 +44,17 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Ne
 .filter-chip.active{background:#fde0ef;border-color:#e07aaa;color:#a02060;}
 .filter-lbl{font-size:12px;color:#bbb;}
 
+/* ── 검색 ── */
+.search-bar{padding:10px 14px 0;background:#fff;}
+.search-box{display:flex;align-items:center;gap:8px;background:#faf5fc;border:1px solid #f0e0ec;border-radius:22px;padding:0 6px 0 14px;}
+.search-box:focus-within{border-color:#e07aaa;background:#fff;}
+.search-box input{flex:1;min-width:0;border:none;background:none;outline:none;padding:10px 0;font-size:16px;color:#333;}
+.search-box input::placeholder{color:#c0b0c8;font-size:14px;}
+.search-box input::-webkit-search-cancel-button{display:none;}
+.search-clear{border:none;background:#eee0ea;color:#a07090;width:24px;height:24px;border-radius:50%;font-size:13px;line-height:1;cursor:pointer;}
+.search-count{font-size:12px;color:#aaa;padding:6px 4px 0;min-height:18px;}
+.search-count b{color:#c2427a;}
+
 /* ── 섹션 ── */
 .section-page{display:none;padding:14px;}
 .section-page.active{display:block;}
@@ -148,7 +159,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Ne
 @keyframes bounce{0%,80%,100%{transform:translateY(0);}40%{transform:translateY(-8px);}}
 /* 관리자 명단 */
 .management-open .stat-bar, .management-open .tab-bar,
-.management-open #filter-bar, .management-open .section-page{display:none!important;}
+.management-open #filter-bar, .management-open #search-bar, .management-open .section-page{display:none!important;}
 .management{max-width:860px;margin:auto;padding:20px 16px;}
 .management h2{font-size:19px;margin-bottom:12px;}
 .manage-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;}
@@ -211,6 +222,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Ne
   <button class="tab-btn" onclick="switchTab('age')">또래별</button>
   <button class="tab-btn" onclick="switchTab('cell')">셀별</button>
   <button class="tab-btn" onclick="switchTab('quiz')">얼굴퀴즈</button>
+</div>
+
+<div id="search-bar" class="search-bar">
+  <div class="search-box">
+    <span aria-hidden="true">🔍</span>
+    <input id="member-search" type="search" placeholder="이름, 셀, 팸, 또래(예: 01) 검색" aria-label="멤버 검색" autocomplete="off">
+    <button type="button" class="search-clear" id="search-clear" aria-label="검색어 지우기" hidden>✕</button>
+  </div>
+  <div class="search-count" id="search-count"></div>
 </div>
 
 <div id="filter-bar" class="filter-bar" style="display:none;"></div>
@@ -407,16 +427,50 @@ function switchTab(tab){
     {all:'전체',fam:'팸별',age:'또래별',cell:'셀별',quiz:'얼굴퀴즈'}[tab]));
   document.querySelectorAll('.section-page').forEach(p=>p.classList.remove('active'));
   document.getElementById('page-'+tab).classList.add('active');
+  document.getElementById('search-bar').hidden=(tab==='quiz');
   if(tab==='quiz'){document.getElementById('filter-bar').style.display='none'; startQuiz(); return;}
   renderCurrentTab();
 }
 
+// ── 검색 ──
+let searchQuery='';
+function normalizeSearch(v){return String(v??'').toLowerCase().replace(/\s+/g,'');}
+function matchesSearch(m){
+  if(!searchQuery) return true;
+  const yy=String(m.year??'').slice(2);
+  const hay=normalizeSearch([m.name,m.cell,m.fam,m.role,m.gender,yy+'또래',yy+'년생'].join('|'));
+  return searchQuery.split(/\s+/).filter(Boolean).every(t=>{
+    if(/^\d{2}$/.test(t)) return t===yy;            // "01" → 01또래
+    if(/^\d{4}$/.test(t)) return t===String(m.year); // "2001" → 2001년생
+    return hay.includes(normalizeSearch(t));
+  });
+}
+function searchedMembers(){return members.filter(matchesSearch);}
+function updateSearchCount(n){
+  const el=document.getElementById('search-count');
+  el.innerHTML=searchQuery?`검색 결과 <b>${n}</b>명`:'';
+}
+(function initSearch(){
+  const input=document.getElementById('member-search');
+  const clear=document.getElementById('search-clear');
+  const apply=()=>{
+    searchQuery=input.value.trim();
+    clear.hidden=!input.value;
+    if(currentTab!=='quiz') renderCurrentTab();
+  };
+  input.addEventListener('input',apply);
+  input.addEventListener('keydown',e=>{if(e.key==='Escape'){input.value='';apply();}});
+  clear.addEventListener('click',()=>{input.value='';apply();input.focus();});
+})();
+
 function renderCurrentTab(){
   if(currentTab==='quiz')return;
   const page=document.getElementById('page-'+currentTab);
+  const list=searchedMembers();
+  updateSearchCount(list.length);
   if(currentTab==='all'){
     document.getElementById('filter-bar').style.display='none';
-    page.innerHTML=renderGrid(members);
+    page.innerHTML=list.length?renderGrid(list):`<div class="loading">'${escapeHtml(searchQuery)}'에 맞는 멤버가 없어요</div>`;
     return;
   }
   // 그룹핑
@@ -426,7 +480,7 @@ function renderCurrentTab(){
   else groupFn=m=>m.cell;
 
   const groups=Object.create(null);
-  members.forEach(m=>{const k=groupFn(m);if(!groups[k])groups[k]=[];groups[k].push(m);});
+  list.forEach(m=>{const k=groupFn(m);if(!groups[k])groups[k]=[];groups[k].push(m);});
   const keys=Object.keys(groups).sort((a,b)=>{
     if(currentTab==='age'){
       const order=['98또래','99또래','00또래','01또래','02또래','03또래','04또래','05또래','06또래','07또래'];
@@ -449,7 +503,7 @@ function renderCurrentTab(){
     html+=`<div class="section-title">${escapeHtml(k)} (${list.length}명)</div>`;
     html+=renderGrid(list);
   });
-  page.innerHTML=html||'<div class="loading">멤버가 없어요</div>';
+  page.innerHTML=html||(searchQuery?`<div class="loading">'${escapeHtml(searchQuery)}'에 맞는 멤버가 없어요</div>`:'<div class="loading">멤버가 없어요</div>');
 }
 
 function renderGrid(list){
